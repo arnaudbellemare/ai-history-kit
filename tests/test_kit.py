@@ -1,16 +1,18 @@
 import io
 import json
 import shutil
+import sqlite3
 import stat
 import tempfile
 import threading
 import unittest
 import zipfile
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from aihistory import agentme, cli, index
+from aihistory.adapters.hstry import conversation_count
 from aihistory.backup import Backup
 from aihistory.normalize import read_corpus
 from tests.fixtures import FAKE_SECRET, make_home
@@ -204,6 +206,18 @@ class HstryTests(unittest.TestCase):
         self.assertEqual(run("--home", str(self.home), "--out", str(self.out), "run"), 0)
         titles = {r.get("title") for r in self.records() if r["source"] == "hstry:claude-code"}
         self.assertEqual(titles, {"deleted from disk since"})
+
+    def test_live_hstry_reader_sees_committed_wal_rows(self):
+        with closing(sqlite3.connect(self.db)) as writer:
+            writer.execute("PRAGMA journal_mode = WAL")
+            writer.execute("PRAGMA wal_autocheckpoint = 0")
+            before = conversation_count(self.db)
+            writer.execute(
+                "INSERT INTO conversations (id, source_id, created_at) VALUES (?, ?, ?)",
+                ("c-live", "src-cursor", 1767225601),
+            )
+            writer.commit()
+            self.assertEqual(conversation_count(self.db), before + 1)
 
     def test_an_explicit_path_and_bad_databases(self):
         moved = make_hstry_db(Path(self.tmp.name) / "elsewhere.db", FAKE_SECRET)

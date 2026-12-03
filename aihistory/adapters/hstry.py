@@ -33,7 +33,8 @@ def open_db(path: Path) -> sqlite3.Connection:
     if not path.is_file():
         raise ValueError(f"no hstry database at {path}")
     try:
-        db = sqlite3.connect(f"file:{quote(str(path.resolve()))}?mode=ro&immutable=1", uri=True)
+        # The source may still be running, with committed changes in its WAL.
+        db = sqlite3.connect(f"file:{quote(str(path.resolve()))}?mode=ro", uri=True)
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     except sqlite3.DatabaseError as error:
         raise ValueError(f"{path} is not a readable hstry database ({error})") from None
